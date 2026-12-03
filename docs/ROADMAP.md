@@ -13,6 +13,17 @@
   阻塞切换也计入样本；拖动进度落到窗口内立即触发；失败冷却 2.5 秒、每集最多 3 次。
 - `PrefetchPolicy` 抽出为纯逻辑并加 8 项单元测试。
 
+## 1.5.5（待真机验证，未发布）
+
+12-03 官方网页把分集路由从数字 vid 改成 `v1_` token，旧的
+`/player/<剧ID>/<数字vid>` 一律 404，1.5.4 的网页兜底因此全部失败。
+
+新兜底流程：注入扫码登录的 hongguoduanju.com Cookie → 打开剧集页 →
+从 `_ROUTER_DATA.seriesDetail.vid_list` 按顺序取 `v1_` token（DOM 链接兜底）→
+打开 token 页读 `<video>.currentSrc` 的 MP4 直链。匿名网页只给前 5 集，
+登录后是否放开完整分集需真机确认。同时同步上游 0.16.28 的注册
+`Content-Type: application/octet-stream;tt-data=a` 与 preload 7.4.5.32 画像。
+
 ## 1.5.4（真机已验证，待推送）
 
 11-27 起官网详情页对匿名访问只返回 3 个 `v1_` 预览 token，旧解析要求纯数字分集 ID，

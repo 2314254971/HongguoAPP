@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
@@ -99,6 +100,8 @@ class PlayerActivity : Activity() {
     private lateinit var player: ExoPlayer
     private var webResolver: WebView? = null
     private var webResolving = false
+    private var webStage = 0
+    private val webTokens = mutableMapOf<String, List<String>>()
     /** 原生接口被判不可信后，本次会话后续剧集直接走网页解析，避免反复空请求。 */
     private var webOnly = false
     private var lastSavedAt = 0L
@@ -559,8 +562,10 @@ class PlayerActivity : Activity() {
             return
         }
         webResolving = true
+        webStage = 0
         errorView.visibility = View.GONE
         loadingBox.visibility = View.VISIBLE
+        installWebCookies()
         val web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -571,7 +576,8 @@ class PlayerActivity : Activity() {
             isClickable = false
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    view?.let { pollWebSource(it, 0) }
+                    val page = view ?: return
+                    if (webStage == 0) requestWebTokens(page, newIndex) else pollWebSource(page, 0)
                 }
             }
         }
@@ -579,13 +585,61 @@ class PlayerActivity : Activity() {
         web.alpha = 0.01f
         root.addView(web, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         AppLog.d(TAG, "web resolve ep=${newIndex + 1} id=$episodeId")
-        web.loadUrl("https://hongguoduanju.com/player/$seriesId/$episodeId")
+        val cached = webTokens[seriesId]
+        if (cached != null && cached.size > newIndex) {
+            webStage = 1
+            web.loadUrl("https://hongguoduanju.com/player/$seriesId/${cached[newIndex]}")
+        } else {
+            web.loadUrl("https://hongguoduanju.com/player/$seriesId")
+        }
         handler.postDelayed({
             if (webResolving && webResolver === web) {
                 finishWebResolver()
-                showWebFailure(index)
+                showWebFailure(newIndex)
             }
-        }, 30_000)
+        }, 45_000)
+    }
+
+    /** 官方网页登录态与 App 的扫码登录共用 hongguoduanju.com 的 Cookie。 */
+    private fun installWebCookies() {
+        val cookie =
+            runCatching { (application as App).account.credentials?.cookie }.getOrNull().orEmpty()
+        if (cookie.isBlank()) return
+        val manager = CookieManager.getInstance()
+        manager.setAcceptCookie(true)
+        cookie.split(';').forEach { part ->
+            val pair = part.trim()
+            if (pair.contains('=')) manager.setCookie("https://hongguoduanju.com", "$pair; Path=/")
+        }
+        manager.flush()
+    }
+
+    /** 2026-12 起网页分集 ID 改为 `v1_` token；先从详情页数据里按顺序取出。 */
+    private fun requestWebTokens(web: WebView, newIndex: Int) {
+        web.evaluateJavascript(
+            "(function(){try{" +
+                "var d=window._ROUTER_DATA||{};var ld=d.loaderData||{};var k,v;" +
+                "for(k in ld){v=ld[k];if(v&&v.seriesDetail&&v.seriesDetail.vid_list&&v.seriesDetail.vid_list.length)return v.seriesDetail.vid_list.join('|')}" +
+                "for(k in ld){v=ld[k];if(v&&v.vid_list&&v.vid_list.length)return v.vid_list.join('|')}" +
+                "var a=document.querySelectorAll('a[href*=\"/player/\"]'),o=[];" +
+                "for(var i=0;i<a.length;i++){var h=a[i].getAttribute('href')||'';var p=h.split('/');var t=p[p.length-1]||'';" +
+                "if((t.indexOf('v1_')===0||!isNaN(Number(t)))&&o.indexOf(t)<0)o.push(t)}" +
+                "return o.join('|')" +
+                "}catch(e){}return ''})()",
+        ) { raw ->
+            if (!webResolving || webResolver !== web) return@evaluateJavascript
+            val text = raw?.trim('"')?.replace("\\/", "/").orEmpty()
+            val tokens = text.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+            AppLog.d(TAG, "web tokens=${tokens.size} ep=${newIndex + 1}")
+            if (tokens.size > newIndex) {
+                webTokens[seriesId] = tokens
+                webStage = 1
+                web.loadUrl("https://hongguoduanju.com/player/$seriesId/${tokens[newIndex]}")
+            } else {
+                finishWebResolver()
+                showLocked(newIndex, tokens.size)
+            }
+        }
     }
 
     private fun pollWebSource(web: WebView, attempt: Int) {
@@ -607,22 +661,41 @@ class PlayerActivity : Activity() {
         }
     }
 
+    private fun showLocked(newIndex: Int, available: Int) {
+        val message =
+            if (available > 0)
+                "官方网页目前只开放前 $available 集，完整剧集需要登录或使用官方客户端。可以先在「我的」登录后再试。"
+            else "官方网页没有返回可播放分集，请稍后重试。"
+        AlertDialog.Builder(this)
+            .setTitle("该集暂不能播放")
+            .setMessage(message)
+            .setPositiveButton("浏览器打开") { _, _ -> openWebPage(newIndex) }
+            .setNegativeButton("重试") { _, _ -> play(newIndex, resume = true) }
+            .show()
+    }
+
     private fun showWebFailure(newIndex: Int) {
-        val url = "https://hongguoduanju.com/player/$seriesId/${episodes.getOrNull(newIndex).orEmpty()}"
         AlertDialog.Builder(this)
             .setTitle("网页解析失败")
             .setMessage("可以改用浏览器打开官方页面观看本集。")
-            .setPositiveButton("浏览器打开") { _, _ ->
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            }
+            .setPositiveButton("浏览器打开") { _, _ -> openWebPage(newIndex) }
             .setNegativeButton("重试") { _, _ -> play(newIndex, resume = true) }
             .show()
+    }
+
+    private fun openWebPage(newIndex: Int) {
+        val token = webTokens[seriesId]?.getOrNull(newIndex)
+        val url =
+            if (token != null) "https://hongguoduanju.com/player/$seriesId/$token"
+            else "https://hongguoduanju.com/player/$seriesId"
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
     }
 
     private fun finishWebResolver() {
         val web = webResolver ?: return
         webResolver = null
         webResolving = false
+        webStage = 0
         (web.parent as? FrameLayout)?.removeView(web)
         web.stopLoading()
         web.destroy()

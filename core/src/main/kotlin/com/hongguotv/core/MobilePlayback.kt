@@ -38,11 +38,11 @@ internal object MobilePlayback {
     private fun query(device: Map<String, String>, currentApp: Boolean = false): Map<String, String> =
         if (currentApp) linkedMapOf(
             "ac" to "wifi", "channel" to "update_64", "aid" to "8662", "app_name" to "novelread",
-            "version_code" to "71332", "version_name" to "7.1.3.32", "device_platform" to "android",
+            "version_code" to "74532", "version_name" to "7.4.5.32", "device_platform" to "android",
             "os" to "android", "ssmix" to "a", "device_type" to "25053RT47C", "device_brand" to "Redmi",
-            "language" to "zh", "os_api" to "36", "os_version" to "16", "manifest_version_code" to "71332",
-            "resolution" to "1280*2772", "dpi" to "520", "update_version_code" to "71332",
-            "host_abi" to "arm64-v8a", "dragon_device_type" to "phone", "pv_player" to "71332",
+            "language" to "zh", "os_api" to "36", "os_version" to "16", "manifest_version_code" to "74532",
+            "resolution" to "1280*2772", "dpi" to "520", "update_version_code" to "74532",
+            "host_abi" to "arm64-v8a", "dragon_device_type" to "phone", "pv_player" to "74532",
             "compliance_status" to "0", "need_personal_recommend" to "1", "player_so_load" to "1",
             "is_android_pad_screen" to "0", "iid" to device.getValue("iid"),
             "device_id" to device.getValue("device_id"),
@@ -105,13 +105,13 @@ internal object MobilePlayback {
         // Level 3 can return only bytevc2; level 1 negotiates compatible renditions.
         val payload = JSONObject("""{"biz_param":{"detail_page_version":0,"device_level":1,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["$id"]},"dr_scene":"player"}""")
         if (currentApp) {
-            payload.getJSONObject("biz_param").put("device_level", 1)
-            payload.put("dr_scene", "player")
+            payload.getJSONObject("biz_param").put("device_level", 4)
+            payload.put("dr_scene", "preload")
         }
         val bytes = payload.toString().toByteArray(Charsets.UTF_8)
         val request = Request.Builder().url(url)
             .header("User-Agent", if (currentApp)
-                "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
+                "com.phoenix.read/74532 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
             else "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)")
             .header("Accept", "application/json; charset=utf-8,application/x-protobuf")
             .header("x-ss-stub", MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02X".format(it) })

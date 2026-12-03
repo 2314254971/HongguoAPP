@@ -23,7 +23,7 @@ class PlaybackDeviceSession(
         DeviceRegister.headers(body, VendorConstants.device).forEach { (key, value) ->
             request.header(key, value)
         }
-        request.post(body.toRequestBody("application/octet-stream".toMediaType()))
+        request.post(body.toRequestBody("application/octet-stream;tt-data=a".toMediaType()))
         // Registration has no account cookies. Cancellation belongs to the requesting work scope.
         val transport = http.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
         RequestScope.execute(transport.newCall(request.build())) { response ->
@@ -145,12 +145,6 @@ class PlaybackDeviceSession(
         if (!validDevice(device)) throw PlaybackDeviceRegistrationException()
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("播放请求已取消")
         activate(http, device)
-        runCatching {
-            java.io.File(System.getProperty("java.io.tmpdir"), "hg_identity.txt").writeText(
-                listOf(device.deviceId, device.installId, device.egdi, device.cookies.toString())
-                    .joinToString("\n")
-            )
-        }
         return device
     }
 

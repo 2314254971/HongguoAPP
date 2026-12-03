@@ -53,12 +53,12 @@ class MobilePlaybackTest {
             requests++
             val payload = if (requests == 1) {
                 assertEquals("reading.snssdk.com", request.url.host)
-                assertEquals("71332", request.url.queryParameter("version_code"))
+                assertEquals("74532", request.url.queryParameter("version_code"))
                 assertEquals("local-test-only", request.header("X-Medusa"))
                 assertArrayEquals(signedBody, Buffer().apply { request.body!!.writeTo(this) }.readByteArray())
                 val body = JSONObject(String(signedBody, Charsets.UTF_8))
-                assertEquals("player", body.getString("dr_scene"))
-                assertEquals(1, body.getJSONObject("biz_param").getInt("device_level"))
+                assertEquals("preload", body.getString("dr_scene"))
+                assertEquals(4, body.getJSONObject("biz_param").getInt("device_level"))
                 apiModel.toString()
             } else {
                 assertEquals("vas.example.org", request.url.host)
