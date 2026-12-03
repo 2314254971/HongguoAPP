@@ -373,9 +373,10 @@ internal class Signer(
     private fun medusaV5(url: String, body: ByteArray?, ts: Int, who: Map<String, String>): String {
         val query = sm3(url.substringAfter('?').toByteArray(Charsets.UTF_8))
         val f13 = hashF13(query, body?.let { digest("MD5", it) } ?: ByteArray(16), ts)
-        // 服务端按「设备画像完整度」放行：官方 38 字段 deviceInfo + 9 字段 env 缺一项
-        // 就是 200 + 0 字节；flags 全零会被当成低质量设备。
-        val flags = hex("4480000000000000")
+        // 0.16.30: current app requests use all-zero envelope flags. The old
+        // 4480000000000000 value can produce HTTP 200 with an empty body for
+        // newly registered anonymous devices.
+        val flags = ByteArray(8)
         val version = who.getValue("version_name")
         val brand = who["device_brand"] ?: "Redmi"
         val channel = who["channel"] ?: "update_64"

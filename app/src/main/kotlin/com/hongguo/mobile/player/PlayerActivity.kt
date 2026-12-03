@@ -32,6 +32,7 @@ import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -600,7 +601,7 @@ class PlayerActivity : Activity() {
         }, 45_000)
     }
 
-    /** 官方网页登录态与 App 的扫码登录共用 hongguoduanju.com 的 Cookie。 */
+    /** 网页兜底沿用 App 的扫码登录 Cookie。 */
     private fun installWebCookies() {
         val cookie =
             runCatching { (application as App).account.credentials?.cookie }.getOrNull().orEmpty()
@@ -649,9 +650,17 @@ class PlayerActivity : Activity() {
                 "try{v.muted=true;v.play()}catch(e){};return v.currentSrc||''})()",
         ) { raw ->
             val url = raw?.trim('"')?.replace("\\/", "/").orEmpty()
-            if (url.startsWith("http")) {
+            val preview = url.contains("hongguoduanju.com/video/public/")
+            if (url.startsWith("http") && !preview) {
                 finishWebResolver()
-                attachDirect(url)
+                attachDirect(url, preview = false)
+            } else if (preview) {
+                if (attempt < 20) {
+                    handler.postDelayed({ pollWebSource(web, attempt + 1) }, 500)
+                } else {
+                    finishWebResolver()
+                    attachDirect(url, preview = true)
+                }
             } else if (attempt < 60) {
                 handler.postDelayed({ pollWebSource(web, attempt + 1) }, 500)
             } else {
@@ -702,7 +711,7 @@ class PlayerActivity : Activity() {
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
-    private fun attachDirect(url: String) {
+    private fun attachDirect(url: String, preview: Boolean = false) {
         opened?.close()
         opened = null
         val item = MediaItem.Builder().setUri(url).setMimeType(androidx.media3.common.MimeTypes.VIDEO_MP4).build()
@@ -715,7 +724,8 @@ class PlayerActivity : Activity() {
         player.playWhenReady = true
         loadingBox.visibility = View.GONE
         updatePlayIcon()
-        AppLog.d(TAG, "web source ep=${index + 1} url=${url.take(80)}")
+        AppLog.d(TAG, "web source ep=${index + 1} preview=$preview url=${url.take(80)}")
+        if (preview) Toast.makeText(this, "当前为官网 360p 预览画质", Toast.LENGTH_LONG).show()
     }
 
     private fun attach(stream: OpenedStream, newIndex: Int, resume: Boolean) {

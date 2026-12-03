@@ -21,8 +21,8 @@ android {
         applicationId = "com.hongguo.mobile"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.5.5"
+        versionCode = 18
+        versionName = "1.5.7"
     }
 
     buildFeatures {
